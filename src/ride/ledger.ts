@@ -46,6 +46,9 @@ export class Workbench {
         case "issue": next.issue(event,origin);break;
         case "board": next.board(event,origin);break;
         case "cancel": next.cancel(event,origin);break;
+        case "handover": next.recordHandover(event);break;
+        case "stay": next.recordStay(event,origin);break;
+        case "cross": next.recordCross(event,origin);break;
       }
     }
     this.current=next;

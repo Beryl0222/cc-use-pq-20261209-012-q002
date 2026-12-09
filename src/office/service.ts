@@ -72,15 +72,28 @@ export function transfers(data:Intake,stop?:string){
 }
 
 export function accounts(data:Intake){
-  const lines=new Map<string,{line:string;boardings:number;passengers:number;chairs:number;fare:number;proof:Coupon["evidence"][]}>();
+  const lines=new Map<string,{line:string;boardings:number;passengers:number;chairs:number;fare:number;
+    throughBoardings:number;throughPassengers:number;throughChairs:number;throughFare:number;
+    ordinaryBoardings:number;ordinaryPassengers:number;proof:Coupon["evidence"][]}>();
   for(const t of data.desk.tickets.byId.values()){
     for(const coupon of used(t)){
       const line=data.desk.schedule.trip(coupon.segment.trip).line;
-      const row=lines.get(line)??{line,boardings:0,passengers:0,chairs:0,fare:0,proof:[]};
+      const row=lines.get(line)??{line,boardings:0,passengers:0,chairs:0,fare:0,
+        throughBoardings:0,throughPassengers:0,throughChairs:0,throughFare:0,
+        ordinaryBoardings:0,ordinaryPassengers:0,proof:[]};
       row.boardings++;
       row.passengers+=t.load.places;
       row.chairs+=t.load.chairs;
       row.fare+=coupon.fare;
+      if(coupon.through){
+        row.throughBoardings++;
+        row.throughPassengers+=t.load.places;
+        row.throughChairs+=t.load.chairs;
+        row.throughFare+=coupon.fare;
+      }else{
+        row.ordinaryBoardings++;
+        row.ordinaryPassengers+=t.load.places;
+      }
       row.proof.push(coupon.evidence);
       lines.set(line,row);
     }

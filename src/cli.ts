@@ -15,6 +15,7 @@ import {printable} from "./office/print.js";
 import {sheet,reviewSheet,sealSheet,verifySheet,boardingWindow} from "./office/runSheet.js";
 
 import {claims,disputes,sealDisputes,verifyDisputes} from "./office/disputes.js";
+import {throughQuery,handoffStatus,seatRequest,seatArbitration,continuations} from "./office/through.js";
 
 const journey=["--from","--to","--after","--until","--size","--chairs","--limit"];
 const display=["--title","--party"];
@@ -26,7 +27,10 @@ const commands:Record<string,string[]>={
   station:["--id",...hours],crowd:hours,transfers:["--stop"],accounts:[],pending:["--at"],
   receipts:["--after","--limit","--source"],locate:["--from","--to"],evidence:["--request"],
   reconcile:["--request"],check:["--request"],compare:["--other","--id"],
-  manifest:display,publish:[...display,"--output"],verify:["--report"]
+  manifest:display,publish:[...display,"--output"],verify:["--report"],
+  through:["--id","--stop","--at","--until"],throughs:["--id","--stop","--at","--until"],
+  handoff:[],handovers:[],seat:["--request"],"last-seat":["--request"],arbitrate:["--request"],
+  continuations:hours,continues:hours,"through-counts":hours
 };
 
 const help=[
@@ -54,6 +58,10 @@ const help=[
   "transfers [--stop 站点]",
   "accounts 查看按线路核销的现场费用",
   "pending --at 时间",
+  "through [--id 票号] [--stop 枢纽] [--at 时刻] [--until 时限] 查询原车贯通能否兑现",
+  "handoff 查看分段线路交接的收齐状态与车辆材料",
+  "seat --request 最后一席争席请求.json 分别核对车内续乘与枢纽购票",
+  "continuations [--after 时间 --until 时间] 分开查贯通旅客与普通换车人数",
   "receipts [--after 字节] [--limit 条数] [--source 来源]",
   "locate --from 字节 --to 字节",
   "evidence --request 文件",
@@ -87,6 +95,10 @@ class Options {
   }
   int(key:string,from:number,to:number,defaultValue?:number){
     if(defaultValue!==undefined&&!this.args.has(key)) return defaultValue;
+    return digits(this.get(key),from,to);
+  }
+  optionalInt(key:string,from:number,to:number){
+    if(!this.args.has(key)) return undefined;
     return digits(this.get(key),from,to);
   }
   id(key:string){return code(this.get(key));}
@@ -158,6 +170,23 @@ async function main(command:string,raw:string[]){
       await durable(options.get("--output"),JSON.stringify(result,null,2)+"\n");
       return {signature:result.signature,tickets:result.counts.issued};
     }
+    case "through":
+    case "throughs":
+      return throughQuery(source,{ticket:options.optional("--id"),stop:options.optional("--stop"),
+        at:options.optionalInt("--at",0,minuteLimit),until:options.optionalInt("--until",1,minuteLimit)});
+    case "handoff":
+    case "handovers":
+      return handoffStatus(source);
+    case "seat":
+    case "last-seat":
+    case "arbitrate":
+      return seatArbitration(source,seatRequest(await readJson(options.get("--request"),128000)));
+    case "continuations":
+    case "continues":
+    case "through-counts":
+      return continuations(source,
+        options.optionalInt("--after",0,minuteLimit)??0,
+        options.optionalInt("--until",1,minuteLimit)??minuteLimit);
     default:throw new ManifestError("command",0,"无法执行该命令");
   }
 }

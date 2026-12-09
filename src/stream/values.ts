@@ -24,6 +24,13 @@ export function name(value:unknown,at=0){
   return value;
 }
 
+export function text(value:unknown,at=0,max=4000){
+  check(typeof value==="string"&&value.length>0&&Array.from(value).length<=max&&
+    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value),
+    "text",at,"交接文字为空、含无效控制符或过长");
+  return value;
+}
+
 export function flag(value:string,at=0){
   check(value==="0"||value==="1","flag",at,"标志只能为 0 或 1");
   return value==="1";

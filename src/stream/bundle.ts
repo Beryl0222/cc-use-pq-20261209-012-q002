@@ -1,6 +1,6 @@
 import {createHash,type Hash} from "node:crypto";
-import {type Point,type Row,cells,digest,check} from "./table.js";
-import {code,digits,flag,name,sha} from "./values.js";
+import {type Point,type Row,cells,digest,check,ManifestError} from "./table.js";
+import {code,digits,flag,name,sha,text} from "./values.js";
 
 const latest=7*24*60;
 type Origin={point:Point};
@@ -38,7 +38,37 @@ export interface Audit extends Origin {
   description:string;
 }
 
-export type Event=Issue|Swipe|Cancel|Audit;
+export interface HandoverSegment extends Origin {
+  kind:"handover";
+  doc:string;
+  jurisdiction:string|null;
+  part:number;
+  total:number;
+  vehicle:string|null;
+  fromTrip:string|null;
+  toTrip:string|null;
+  content:string;
+}
+
+export interface StayConfirmation extends Origin {
+  kind:"stay";
+  ticket:string;
+  trip:string|null;
+  stop:string;
+  at:number;
+  chairReady:boolean;
+}
+
+export interface Crossing extends Origin {
+  kind:"cross";
+  ticket:string;
+  trip:string;
+  stop:string;
+  at:number;
+  chairReady:boolean;
+}
+
+export type Event=Issue|Swipe|Cancel|Audit|HandoverSegment|StayConfirmation|Crossing;
 
 export interface Batch {
   id:string;
@@ -75,6 +105,47 @@ export function decode(row:Row):Event{
   if(kind==="cancel"){
     equalSize(row,4);
     return {kind,ticket:code(v[0],at),at:digits(v[1],0,latest,at),reason:name(v[2],at),point};
+  }
+  if(kind==="handover"||kind==="handoff"){
+    const size=row.fields.length;
+    if(size===9){
+      const [doc,jurisdiction,part,total,vehicle,fromTrip,toTrip,content]=v;
+      const partNo=digits(part,1,999,at),totalNo=digits(total,1,999,at);
+      check(partNo<=totalNo,"handover_part",at,"交接分段序号超出总段数");
+      return {kind:"handover",doc:code(doc,at),jurisdiction:code(jurisdiction,at),part:partNo,total:totalNo,
+        vehicle:code(vehicle,at),fromTrip:code(fromTrip,at),toTrip:code(toTrip,at),content:text(content,at),point};
+    }
+    if(size===8){
+      const [doc,part,total,vehicle,fromTrip,toTrip,content]=v;
+      const partNo=digits(part,1,999,at),totalNo=digits(total,1,999,at);
+      check(partNo<=totalNo,"handover_part",at,"交接分段序号超出总段数");
+      return {kind:"handover",doc:code(doc,at),jurisdiction:null,part:partNo,total:totalNo,
+        vehicle:code(vehicle,at),fromTrip:code(fromTrip,at),toTrip:code(toTrip,at),content:text(content,at),point};
+    }
+    if(size===5){
+      const [doc,part,total,content]=v;
+      const partNo=digits(part,1,999,at),totalNo=digits(total,1,999,at);
+      check(partNo<=totalNo,"handover_part",at,"交接分段序号超出总段数");
+      return {kind:"handover",doc:code(doc,at),jurisdiction:null,part:partNo,total:totalNo,
+        vehicle:null,fromTrip:null,toTrip:null,content:text(content,at),point};
+    }
+    throw new ManifestError("arity",at,"线路交接分段列数不符");
+  }
+  if(kind==="stay"||kind==="remain"){
+    if(row.fields.length===6){
+      const [ticket,trip,stop,atTime,ready]=v;
+      return {kind:"stay",ticket:code(ticket,at),trip:code(trip,at),stop:code(stop,at),
+        at:digits(atTime,0,latest,at),chairReady:flag(ready,at),point};
+    }
+    equalSize(row,5);
+    const [ticket,stop,atTime,ready]=v;
+    return {kind:"stay",ticket:code(ticket,at),trip:null,stop:code(stop,at),
+      at:digits(atTime,0,latest,at),chairReady:flag(ready,at),point};
+  }
+  if(kind==="cross"||kind==="through"||kind==="bridge"){
+    equalSize(row,6);
+    return {kind:"cross",ticket:code(v[0],at),trip:code(v[1],at),stop:code(v[2],at),
+      at:digits(v[3],0,latest,at),chairReady:flag(v[4],at),point};
   }
   check(kind==="note","event",at,"未知的接驳资料种类");
   equalSize(row,2);
